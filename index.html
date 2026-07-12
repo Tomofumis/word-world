@@ -56,6 +56,23 @@
   #sentToggle { position:fixed; top:272px; right:12px; z-index:21; display:none; font-family:inherit; font-weight:600;
     font-size:17px; border:3px solid rgba(0,0,0,0.12); border-radius:16px; background:rgba(255,255,255,0.92);
     color:#b05a9a; padding:10px 14px; cursor:pointer; }
+  #mapToggle { position:fixed; top:324px; right:12px; z-index:21; display:none; font-family:inherit; font-weight:600;
+    font-size:17px; border:3px solid rgba(0,0,0,0.12); border-radius:16px; background:rgba(255,255,255,0.92);
+    color:#2f8a6a; padding:10px 14px; cursor:pointer; }
+  #mapOverlay { position:fixed; inset:0; z-index:44; display:none; align-items:center; justify-content:center;
+    background:rgba(20,40,30,0.5); }
+  #mapPanel { width:min(94vw,560px); background:#FFFDF6; border-radius:26px; padding:14px 14px 12px;
+    box-shadow:0 14px 40px rgba(0,0,0,0.3); animation:pop .3s ease; }
+  #mapPanel h2 { font-size:22px; color:#3a3a3a; margin-bottom:8px; text-align:center; }
+  #mapWrap { position:relative; width:100%; border-radius:16px; overflow:hidden; background:#4FA3D8; }
+  #mapCanvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
+  .mapPin { position:absolute; transform:translate(-50%,-88%); font-size:17px; line-height:1.15;
+    background:rgba(255,255,255,0.92); border:none; border-radius:9px; padding:1px 3px; cursor:pointer;
+    box-shadow:0 2px 4px rgba(0,0,0,0.25); z-index:2; }
+  #mapMe { position:absolute; transform:translate(-50%,-90%); font-size:24px; pointer-events:none; z-index:3; }
+  #mapName { text-align:center; font-size:16px; font-weight:600; color:#3a3a3a; min-height:24px; margin-top:8px; }
+  #mapCloseBtn { width:100%; margin-top:8px; font-family:inherit; font-weight:600; font-size:18px; border:none;
+    border-radius:16px; padding:12px; background:#EAF4FF; color:#2f6db3; cursor:pointer; }
   #sentOverlay { position:fixed; inset:0; z-index:43; display:none; align-items:center; justify-content:center;
     background:rgba(40,30,50,0.45); }
   #sentPanel { width:min(94vw,470px); background:#FFFDF6; border-radius:26px; padding:18px 16px 14px;
@@ -381,6 +398,20 @@
 <button id="bookToggle">📖 Book</button>
 <button id="saveToggle">💾 Save</button>
 <button id="sentToggle">✏️ Say</button>
+<button id="mapToggle">🗺️ Map</button>
+
+<div id="mapOverlay">
+  <div id="mapPanel">
+    <h2>🗺️ Word World Map</h2>
+    <div id="mapWrap">
+      <canvas id="mapCanvas"></canvas>
+      <div id="mapMe">📍</div>
+    </div>
+    <div id="mapName"></div>
+    <button id="mapCloseBtn">Bye!</button>
+  </div>
+</div>
+
 
 <div id="saveOverlay">
   <div id="savePanel">
@@ -2288,6 +2319,106 @@ prop('bench', [[0.95,0.5,0.45,0x8B5E3C,0,0.25,0]], 373.5, 78.5);
 (function(){
   var sg = prop('shop', [[1.2,0.8,0.12,0xF2C94C,0,1.7,0],[0.16,1.7,0.16,0x8B5E3C,0,0.85,0]], 69.5, 90.5);
 })();
+
+
+/* ================= Place labels & world map =================
+   Floating billboard signs above every important place, plus a
+   tap-to-open island map (places speak their English names). */
+var PLACES = [
+  ['school',124,50,11], ['library',142,48,9], ['hotel',89,49,16], ['police',98,62,7],
+  ['postoffice',78,80,7], ['hospital',124,84,10], ['restaurant',90,82,8], ['shop',66,82,8],
+  ['shrine',158,76,9], ['castle',185,46,20], ['farm',113,109,8], ['zoo',152,110,8],
+  ['park',78,116,7], ['station',70,199,8], ['airport',93,196,8], ['beach',32,90,6],
+  ['tower',151,25,18], ['house',87.5,62.5,8,'My Home'],
+  ['cafe',249,75,7], ['bakery',265,75,7], ['museum',294,74,11], ['theater',321,76,9],
+  ['apartment',347,116,17],
+  ['forest',158,148,9], ['hill',52,156,9], ['lake',127,168,5], ['garden',109,121,6]
+];
+(function placeLabels(){
+  PLACES.forEach(function(p){
+    var w = WORDS[p[0]]; if (!w) return;
+    var txt = w.emoji + ' ' + (p[4] || w.en);
+    var cv = canv(512, 128), ctx = cv.getContext('2d');
+    ctx.font = '600 58px Fredoka, "Zen Maru Gothic", sans-serif';
+    var tw = Math.min(492, ctx.measureText(txt).width + 44);
+    var rx = (512 - tw) / 2;
+    ctx.fillStyle = 'rgba(255,253,246,0.94)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rx, 14, tw, 100, 28); else ctx.rect(rx, 14, tw, 100);
+    ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(90,80,60,0.4)'; ctx.stroke();
+    ctx.fillStyle = '#3a3a3a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, 256, 68, tw - 34);
+    var tex = new THREE.CanvasTexture(cv);
+    tex.minFilter = THREE.LinearFilter;
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, transparent:true, fog:false, depthTest:true }));
+    sp.scale.set(8, 2, 1);
+    sp.position.set(p[1], p[3], p[2]);
+    scene.add(sp);
+  });
+})();
+var MAPX0 = 8, MAPZ0 = 8, MAPX1 = 392, MAPZ1 = 218, mapBuilt = false;
+var mapOverlayEl = document.getElementById('mapOverlay');
+function mapPos(x, z){
+  return { l:(x - MAPX0) / (MAPX1 - MAPX0) * 100, t:(z - MAPZ0) / (MAPZ1 - MAPZ0) * 100 };
+}
+function buildMiniMap(){
+  var cvm = document.getElementById('mapCanvas');
+  cvm.width = MAPX1 - MAPX0; cvm.height = MAPZ1 - MAPZ0;
+  var ctx = cvm.getContext('2d');
+  var COLS = { water:'#4FA3D8', fallwater:'#7FC3E8', sand:'#EEDFA8', grass:'#6FBF5E',
+    road:'#8A8A8A', sidewalk:'#C0C0B4', snow:'#F4F8FA', stone:'#9A9A9A', rock:'#8D8578',
+    plank:'#C9A86B', bridgeplank:'#B08A54', dirt:'#8A6A4A', boatwood:'#C9A86B', rail:'#7A6A5A',
+    leaf:'#4E9A44', log:'#8B5E3C', flower:'#7FCB6A', redcross:'#E05A5A' };
+  for (var z = MAPZ0; z < MAPZ1; z++){
+    for (var x = MAPX0; x < MAPX1; x++){
+      var t = null;
+      for (var y = 18; y >= 1; y--){ var b = world.get(key(x, y, z)); if (b){ t = b; break; } }
+      var c;
+      if (!t) c = '#4FA3D8';
+      else if (COLS[t]) c = COLS[t];
+      else if (/water/.test(t)) c = '#4FA3D8';
+      else if (/leaf|tree|grape/.test(t)) c = '#4E9A44';
+      else if (/roof/.test(t)) c = '#C86A4A';
+      else c = '#B89A72';
+      ctx.fillStyle = c;
+      ctx.fillRect(x - MAPX0, z - MAPZ0, 1, 1);
+    }
+  }
+}
+function setupMapPins(){
+  var wrap = document.getElementById('mapWrap');
+  PLACES.forEach(function(p){
+    var w = WORDS[p[0]]; if (!w) return;
+    var b = document.createElement('button');
+    b.className = 'mapPin';
+    b.textContent = w.emoji;
+    var pos = mapPos(p[1], p[2]);
+    b.style.left = pos.l + '%'; b.style.top = pos.t + '%';
+    b.addEventListener('click', function(){
+      document.getElementById('mapName').textContent =
+        w.emoji + ' ' + (p[4] || w.en) + '\uFF08' + w.kana + '\u30FB' + w.jp + '\uFF09';
+      speak(p[4] ? 'This is my home!' : 'This is ' + article(p[0]) + ' ' + w.en.toLowerCase() + '!');
+      sfxTap();
+    });
+    wrap.appendChild(b);
+  });
+}
+function openMap(){
+  if (!mapBuilt){ buildMiniMap(); setupMapPins(); mapBuilt = true; }
+  var me = document.getElementById('mapMe');
+  var pos = mapPos(player.x, player.z);
+  me.style.left = pos.l + '%'; me.style.top = pos.t + '%';
+  document.getElementById('mapName').textContent =
+    '\uD83D\uDCCD = \u3044\u307e\u3044\u308b\u3070\u3057\u3087\uFF01\u3048\u3092\u30bf\u30c3\u30d7\u3057\u3066\u306d';
+  mapOverlayEl.style.display = 'flex';
+  paused = true;
+}
+document.getElementById('mapToggle').addEventListener('click', openMap);
+document.getElementById('mapCloseBtn').addEventListener('click', function(){
+  mapOverlayEl.style.display = 'none';
+  paused = false;
+});
 
 /* ---- Clock tower (hands sync to the day/night cycle) ---- */
 var clockHands = null;
@@ -5759,6 +5890,7 @@ document.getElementById('startBtn').addEventListener('click', function(){
   viewToggleBtn.style.display = 'block';
   bookToggleBtn.style.display = 'block';
   document.getElementById('sentToggle').style.display = 'block';
+  document.getElementById('mapToggle').style.display = 'block';
   saveToggleBtn.style.display = 'block';
   craftToggleBtn.style.display = 'block';
   if ('ontouchstart' in window) jumpBtn.style.display = 'flex';

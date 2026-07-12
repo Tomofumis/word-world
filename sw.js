@@ -1,5 +1,5 @@
 /* Word World service worker: cache the game shell so it works offline */
-var CACHE = 'word-world-v1';
+var CACHE = 'word-world-v2';
 var ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function(e){
   self.skipWaiting();
