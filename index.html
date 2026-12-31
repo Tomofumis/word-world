@@ -376,6 +376,35 @@
     background:rgba(255,255,255,0.9); border:3px solid rgba(0,0,0,0.12); font-family:inherit; font-weight:600;
     font-size:19px; color:#6b5537; display:none; cursor:pointer; padding:0 16px; }
   #rideBtn:active { background:#FFE9C9; }
+
+  /* ---------- small screens: keep the HUD, menu and action buttons apart ---------- */
+  #mapPanel, #sentPanel, #talkPanel { max-height:94vh; overflow-y:auto; }
+  @media (orientation:portrait) and (max-width:700px), (max-height:700px) {
+    #rideBtn { right:108px; bottom:104px; }
+    #fishBtn { right:108px; bottom:168px; }
+  }
+  /* phone held upright: mission on top, menu column under it */
+  @media (orientation:portrait) and (max-width:700px) {
+    #hud { width:calc(100vw - 16px); top:8px; padding:8px 14px; }
+    #missionText { font-size:19px; }
+    #spellToggle, #craftToggle, #viewToggle, #bookToggle, #saveToggle, #sentToggle, #mapToggle {
+      right:8px; font-size:14px; padding:6px 10px; }
+    #spellToggle { top:122px; } #craftToggle { top:160px; } #viewToggle { top:198px; }
+    #bookToggle { top:236px; } #saveToggle { top:274px; } #sentToggle { top:312px; } #mapToggle { top:350px; }
+  }
+  /* phone held sideways: mission on the left, menu in two columns */
+  @media (orientation:landscape) and (max-height:600px) {
+    #hud { left:8px; top:8px; transform:none; width:min(calc(100vw - 230px),440px); padding:8px 14px; }
+    #missionText { font-size:19px; }
+    #hint { top:100px; }
+    #spellToggle, #craftToggle, #viewToggle, #bookToggle, #saveToggle, #sentToggle, #mapToggle {
+      right:8px; font-size:14px; padding:6px 10px; }
+    #saveToggle, #sentToggle, #mapToggle { right:104px; }
+    #spellToggle, #saveToggle { top:8px; } #craftToggle, #sentToggle { top:46px; }
+    #viewToggle, #mapToggle { top:84px; } #bookToggle { top:122px; }
+    #mapPanel { width:min(94vw,560px,calc((94vh - 130px) * 1.7)); }
+    #talkOverlay { padding-bottom:3vh; }
+  }
 </style>
 </head>
 <body>
@@ -5320,6 +5349,8 @@ addEventListener('keydown', function(e){
   }
 });
 addEventListener('keyup', function(e){ keys[e.code] = false; });
+/* leaving the window hides the key-up from us, so let go of everything */
+addEventListener('blur', function(){ keys = {}; mouseDown = false; jumpPressed = false; cancelMining(); });
 renderer.domElement.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 var mouseDown = false, mouseMoved = 0, mouseBtn = 0, lastMX = 0, lastMY = 0, downX = 0, downY = 0;
 renderer.domElement.addEventListener('mousedown', function(e){
@@ -5655,6 +5686,8 @@ function applySave(o){
   if (!o || o.v !== 1) return false;
   var k, i;
   for (k in o.diff){
+    /* natural crops always grow back, even if the game was closed before they did */
+    if (o.diff[k] === '' && world.get(k) && CROPS[BLOCKS[world.get(k)].w]){ delete o.diff[k]; continue; }
     var p = k.split(',').map(Number);
     if (o.diff[k] === ''){ if (world.get(k)) removeBlock(p[0], p[1], p[2]); }
     else if (!world.get(k)) addBlock(p[0], p[1], p[2], o.diff[k]);
@@ -5690,7 +5723,9 @@ function applySave(o){
   saveLoaded = true;
   return true;
 }
+var saveLocked = false;   /* true while the page is about to reload with other save data */
 function saveNow(){
+  if (saveLocked) return false;
   try { localStorage.setItem(SAVE_KEY, encodeSave()); return true; }
   catch(e){ return false; }
 }
@@ -5735,8 +5770,14 @@ document.getElementById('loadSaveBtn').addEventListener('click', function(){
   var code = document.getElementById('saveCodeIn').value.trim();
   if (!code){ saveStatusEl.textContent = '⚠️ コードを貼りつけてください'; return; }
   var o = decodeSave(code);
-  if (o && applySave(o)){
-    saveNow();
+  if (o && o.v === 1){
+    /* reload so the saved world starts from a clean map, not on top of the current one */
+    var stored = false;
+    try { localStorage.setItem(SAVE_KEY, code); stored = localStorage.getItem(SAVE_KEY) === code; } catch(e){}
+    if (stored){
+      saveLocked = true;
+      setTimeout(function(){ location.reload(); }, 1500);
+    } else applySave(o);   /* no localStorage here: best effort without a reload */
     saveStatusEl.textContent = '✅ 復元しました！おかえりなさい';
     sfxFanfare();
   } else {
@@ -5752,8 +5793,10 @@ document.getElementById('wipeSaveBtn').addEventListener('click', function(){
     return;
   }
   wipeArmed = false;
+  saveLocked = true;   /* otherwise auto-save would bring the data straight back */
   try { localStorage.removeItem(SAVE_KEY); } catch(e){}
-  saveStatusEl.textContent = '🗑 消しました。ページを再読み込みすると最初からになります';
+  saveStatusEl.textContent = '🗑 消しました。最初からはじめます…';
+  setTimeout(function(){ location.reload(); }, 1500);
 });
 
 /* ================= Game loop ================= */
