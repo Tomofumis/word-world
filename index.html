@@ -345,7 +345,7 @@
   #praiseText { font-size:clamp(44px,11vw,76px); font-weight:600; color:#fff;
     text-shadow:0 5px 0 #E08A1E, 0 10px 24px rgba(0,0,0,0.3); animation:bounceIn .5s ease; text-align:center; }
   @keyframes bounceIn { 0%{transform:scale(0.3);opacity:0;} 60%{transform:scale(1.15);} 100%{transform:scale(1);} }
-  #hint { position:fixed; top:calc(12px + 108px); left:50%; transform:translateX(-50%); z-index:19;
+  #hint, #treeGuide { position:fixed; top:calc(12px + 108px); left:50%; transform:translateX(-50%); z-index:19;
     background:#FFF9E3; border-radius:18px; padding:10px 20px; font-size:19px; font-weight:500; color:#7a6a30;
     box-shadow:0 4px 10px rgba(0,0,0,0.15); display:none; animation:hintFloat 1.6s ease-in-out infinite; white-space:nowrap; }
   #questBar { position:fixed; bottom:114px; left:50%; transform:translateX(-50%); z-index:19;
@@ -358,6 +358,7 @@
     font-size:16px; font-weight:600; color:#2f6db3; display:none; max-width:72vw;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer;
     box-shadow:0 4px 10px rgba(0,0,0,0.12); }
+  #treeArrow { display:inline-block; }
   #reticle { position:fixed; left:50%; top:50%; width:16px; height:16px; border-radius:50%;
     border:3px solid rgba(255,255,255,0.9); box-shadow:0 0 5px rgba(0,0,0,0.4); transform:translate(-50%,-50%);
     z-index:22; display:none; pointer-events:none; }
@@ -396,7 +397,7 @@
   @media (orientation:landscape) and (max-height:600px) {
     #hud { left:8px; top:8px; transform:none; width:min(calc(100vw - 230px),440px); padding:8px 14px; }
     #missionText { font-size:19px; }
-    #hint { top:100px; }
+    #hint, #treeGuide { top:100px; }
     #spellToggle, #craftToggle, #viewToggle, #bookToggle, #saveToggle, #sentToggle, #mapToggle {
       right:8px; font-size:14px; padding:6px 10px; }
     #saveToggle, #sentToggle, #mapToggle { right:104px; }
@@ -565,6 +566,7 @@
 </div>
 
 <div id="hint"></div>
+<div id="treeGuide"><span id="treeGuideText"></span> <span id="treeArrow">⬆️</span></div>
 <div id="questBar"></div>
 <div id="huntBar"></div>
 <div id="reticle"></div>
@@ -750,6 +752,20 @@ var THE_WORDS = {school:1,police:1,shrine:1,park:1,farm:1,road:1,town:1,mountain
 var AN_WORDS = { elephant:1, umbrella:1, icecream:1, onion:1, orange:1, apple:1, egg:1, apartment:1 };
 var NO_ART = { grass:1, corn:1, water:1, snow:1 };
 var SKY_WORDS = { sun:1, cloud:1, moon:1, star:1, rainbow:1 };
+/* uncountable nouns need a measure word: "2 blocks of wood", not "2 wood" */
+var MEASURE = {
+  wood:['block','blocks'], dirt:['block','blocks'], grass:['block','blocks'], sand:['block','blocks'],
+  snow:['block','blocks'], coal:['block','blocks'], iron:['block','blocks'], gold:['block','blocks'],
+  corn:['ear','ears'], bread:['piece','pieces'], cheese:['piece','pieces'], butter:['piece','pieces'],
+  milk:['bottle','bottles'], juice:['bottle','bottles'], jam:['jar','jars'], tea:['cup','cups'],
+  soup:['bowl','bowls'], rice:['bowl','bowls'], curry:['bowl','bowls'],
+  socks:['pair','pairs'], shoes:['pair','pairs'], gloves:['pair','pairs']
+};
+function countNoun(w, n){
+  var u = MEASURE[w];
+  if (u) return (n === 1 ? u[0] : u[1]) + ' of ' + WORDS[w].en.toLowerCase();
+  return (n === 1 ? WORDS[w].en : WORDS[w].pl).toLowerCase();
+}
 function article(w){ return THE_WORDS[w] ? 'the' : (AN_WORDS[w] ? 'an' : 'a'); }
 
 /* ================= Block types ================= */
@@ -3593,7 +3609,7 @@ var QUESTS = [
   ]},
   { giver:'king', reward:{ diamond:3 }, done:false, steps:[
     { need:{ pumpkin:2 }, ask:'Ho ho! Bring me 2 pumpkins for the feast!', thank:'Splendid pumpkins!' },
-    { need:{ corn:3 }, ask:'Now bring me 3 corn!', thank:'Ho ho! Perfect!' },
+    { need:{ corn:3 }, ask:'Now bring me 3 ears of corn!', thank:'Ho ho! Perfect!' },
     { talkTo:'cook', ask:'Tell the cook: dinner time!', thank:'Dinner time? Yes, Your Majesty!' }
   ]}
 ];
@@ -3619,8 +3635,8 @@ function questStepText(){
   if (st.talkTo)
     return '\u{1F4DC} Talk to the ' + WORDS[st.talkTo].en.toLowerCase() + '. ' + WORDS[st.talkTo].emoji;
   var item = Object.keys(st.need)[0], n = st.need[item], have = Math.min(inventory[item] || 0, n);
-  var name = n > 1 ? WORDS[item].pl : WORDS[item].en.toLowerCase();
-  return '\u{1F4DC} Bring ' + n + ' ' + name.toLowerCase() + ' to the ' + WORDS[q.giver].en.toLowerCase() +
+  var name = countNoun(item, n);
+  return '\u{1F4DC} Bring ' + n + ' ' + name + ' to the ' + WORDS[q.giver].en.toLowerCase() +
     '. (' + have + '/' + n + ') ' + WORDS[item].emoji + '\u2192' + WORDS[q.giver].emoji;
 }
 function updateQuestBar(){
@@ -4291,12 +4307,18 @@ function newSentence(){
   renderSentence();
   document.getElementById('sentMsg').textContent = pat === 2 ? '\u3053\u3068\u3070\u3092\u3048\u3089\u3093\u3067\u3076\u3093\u3092\u3064\u304f\u308d\u3046\uFF01' : '\u3053\u3068\u3070\u3092\u3048\u3089\u3093\u3067\u306d\uFF01';
 }
+/* "I see ___": the sun / some wood / an apple / a dog */
+function seeArticle(k){
+  if (k === 'sun' || k === 'moon' || k === 'sea') return 'the';
+  if (MEASURE[k] || k === 'water') return 'some';
+  return 'aeiou'.indexOf(WORDS[k].en[0].toLowerCase()) >= 0 ? 'an' : 'a';
+}
 function sentText(){
   var st = sentState;
   if (!st || !st.noun) return null;
   var w = WORDS[st.noun];
   if (st.pat === 0) return 'I like ' + w.pl.toLowerCase() + '.';
-  if (st.pat === 1) return 'I see a ' + w.en.toLowerCase() + '.';
+  if (st.pat === 1) return 'I see ' + seeArticle(st.noun) + ' ' + w.en.toLowerCase() + '.';
   if (!st.adj) return null;
   return 'The ' + w.en.toLowerCase() + ' is ' + st.adj + '.';
 }
@@ -4313,7 +4335,7 @@ function renderSentence(){
   }
   var nounChip = st.noun ? WORDS[st.noun].emoji + ' ' + (st.pat === 0 ? WORDS[st.noun].pl : WORDS[st.noun].en) : '?';
   if (st.pat === 0){ chip('I'); chip('like'); chip(nounChip, st.noun ? 'filled' : 'slot'); chip('.'); }
-  else if (st.pat === 1){ chip('I'); chip('see'); chip('a'); chip(nounChip, st.noun ? 'filled' : 'slot'); chip('.'); }
+  else if (st.pat === 1){ chip('I'); chip('see'); chip(st.noun ? seeArticle(st.noun) : 'a'); chip(nounChip, st.noun ? 'filled' : 'slot'); chip('.'); }
   else {
     chip('The'); chip(nounChip, st.noun ? 'filled' : 'slot'); chip('is');
     chip(st.adj || '?', st.adj ? 'filled' : 'slot'); chip('.');
@@ -4373,10 +4395,10 @@ var REQ_ITEMS = ['apple','flower','egg','wood','stone','carrot','fish','orange',
 function reqAskText(tr){
   var w = WORDS[tr.item];
   if (tr.qty === 1){
-    var art = 'AEIOU'.indexOf(w.en[0].toUpperCase()) >= 0 ? 'an' : 'a';
-    return 'Please get me ' + art + ' ' + w.en.toLowerCase() + '! ' + w.emoji;
+    var one = countNoun(tr.item, 1);
+    return 'Please get me ' + ('aeiou'.indexOf(one[0]) >= 0 ? 'an ' : 'a ') + one + '! ' + w.emoji;
   }
-  return 'Please get me two ' + w.pl.toLowerCase() + '! ' + w.emoji + w.emoji;
+  return 'Please get me two ' + countNoun(tr.item, 2) + '! ' + w.emoji + w.emoji;
 }
 function spawnTownReq(){
   var cands = npcs.filter(function(n){ return !n.role; });
@@ -4546,7 +4568,7 @@ function buyItem(s){
   });
   document.getElementById('shopQty').style.display = 'block';
   document.getElementById('shopMsg').textContent = '';
-  speak('How many ' + w.pl.toLowerCase() + '?');
+  speak('How many ' + countNoun(s.item, 2) + '?');
 }
 function buyQty(n){
   var s = pendingShopItem;
@@ -4559,7 +4581,7 @@ function buyQty(n){
   renderHotbar();
   sfxCollect();
   var w = WORDS[s.item];
-  speak(NUM_EN[n] + ' ' + (n === 1 ? w.en.toLowerCase() : w.pl.toLowerCase()) + ', please! ... Here you are!');
+  speak(NUM_EN[n] + ' ' + countNoun(s.item, n) + ', please! ... Here you are!');
   document.getElementById('shopMsg').textContent = '\u2B50 ' + w.emoji + ' \u00D7' + n + '!';
   seenWords[s.item] = true;
   bumpStamp('shopper');
@@ -4813,7 +4835,7 @@ function newMission(first){
     text = 'Talk to the ' + w.en.toLowerCase() + '.';
     emojiHtml = '💬' + w.emoji;
   }
-  else text = (type === 'collect' ? 'Collect ' : 'Place ') + target + ' ' + (target > 1 ? w.pl : w.en.toLowerCase()) + '.';
+  else text = (type === 'collect' ? 'Collect ' : 'Place ') + target + ' ' + countNoun(word, target) + '.';
   document.getElementById('missionText').innerHTML = text + ' <span class="memoji">' + emojiHtml + '</span>';
   document.getElementById('barCount').style.display = (type === 'find' || type === 'feed' || type === 'talk') ? 'none' : 'block';
   updateMissionUI();
@@ -5270,6 +5292,7 @@ function updateRideBtn(){
 function mountRide(){
   var n = nearestRideable();
   if (!n) return;
+  boardedAt = { x:player.x, y:player.y, z:player.z };
   if (n.kind === 'horse'){
     n.a.ridden = true;
     riding = { kind:'horse', a:n.a };
@@ -5647,6 +5670,12 @@ function updateHunt(dt){
             for environments where localStorage does not persist. */
 var SAVE_KEY = 'wordworld_save_v1';
 var saveLoaded = false;
+/* on the boat or train, remember the spot where the player got on */
+var boardedAt = null, posLoaded = false;
+function savePos(){
+  var p = (riding && riding.kind !== 'horse' && boardedAt) ? boardedAt : player;
+  return [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100];
+}
 function makeSave(){
   return {
     v:1,
@@ -5656,6 +5685,7 @@ function makeSave(){
     qd:QUESTS.map(function(q){ return q.done ? 1 : 0; }),
     aq:activeQuest ? [QUESTS.indexOf(activeQuest.q), activeQuest.step] : null,
     diff:worldDiff,
+    ps:savePos(),
     tm:animals.filter(function(a){ return a.tamed; }).map(function(a){ return a.word; }),
     hu:huntIdx, lh:lastHunt, ml:mathLevel, sp:stamps, fa:fedAnimals, hd:helpsDone,
     fl:{ home:myHomeDone ? 1 : 0, fw:gotFirstWood ? 1 : 0, jh:jumpHintShown ? 1 : 0, hh:homeHintShown ? 1 : 0 }
@@ -5716,6 +5746,14 @@ function applySave(o){
   stamps = o.sp || {};
   fedAnimals = o.fa || {};
   helpsDone = o.hd || 0;
+  var ps = o.ps;
+  if (Array.isArray(ps) && ps.length === 3 && ps.every(isFinite) &&
+      ps[0] > 0 && ps[0] < SIZE && ps[2] > 0 && ps[2] < SIZE){
+    player.x = ps[0]; player.z = ps[2];
+    player.y = groundHeightFrom(player.x, player.z, Math.floor(ps[1]) + 1);
+    player.vy = 0;
+    posLoaded = true;
+  }
   restoreHomeFromWorld();
   if (fl.home && !myHomeDone){ myHomeDone = true; homeFurnish(); }
   renderHotbar();
@@ -5799,6 +5837,35 @@ document.getElementById('wipeSaveBtn').addEventListener('click', function(){
   setTimeout(function(){ location.reload(); }, 1500);
 });
 
+/* First mission: point the way to the nearest tree until the first wood is collected. */
+var treeGuideEl = document.getElementById('treeGuide'), treeTextEl = document.getElementById('treeGuideText');
+var treeArrowEl = document.getElementById('treeArrow'), guideTree = null, guideT = 0;
+function nearestTree(){
+  var best = null, bd = Infinity;
+  for (var i = 0; i < NCH; i++) for (var j = 0; j < NCH; j++)
+    (chunks[i][j].lists.log || []).forEach(function(k){
+      var p = k.split(','), d = dist2d(+p[0] + 0.5, +p[2] + 0.5, player.x, player.z);
+      if (d < bd){ bd = d; best = { x:+p[0] + 0.5, z:+p[2] + 0.5 }; }
+    });
+  return best;
+}
+function updateTreeGuide(dt){
+  if (gotFirstWood || paused || !mission || mission.word !== 'wood' || hintEl.style.display === 'block'){
+    treeGuideEl.style.display = 'none';
+    return;
+  }
+  guideT -= dt;
+  if (guideT <= 0){ guideT = 1; guideTree = nearestTree(); }
+  if (!guideTree){ treeGuideEl.style.display = 'none'; return; }
+  var dx = guideTree.x - player.x, dz = guideTree.z - player.z, near = dx * dx + dz * dz < 49;
+  var txt = near ? 'Hold the tree! 🌳👆' : 'Go to the tree! 🌳';
+  if (treeTextEl.textContent !== txt) treeTextEl.textContent = txt;
+  treeArrowEl.style.display = near ? 'none' : 'inline-block';
+  var fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  treeArrowEl.style.transform = 'rotate(' + Math.atan2(-dx * fz + dz * fx, dx * fx + dz * fz) + 'rad)';
+  treeGuideEl.style.display = 'block';
+}
+
 /* ================= Game loop ================= */
 var lastT = performance.now();
 var mistT = 0;
@@ -5820,6 +5887,7 @@ function loop(now){
   if (started) updateTownReq(dt);
   if (fishing) updateFishing(dt);
   if (started) updateRideBtn();
+  if (started) updateTreeGuide(dt);
   updateGhosts(now);
   updateHunt(dt);
   if (MATS.fallwater.map){
@@ -5939,7 +6007,7 @@ document.getElementById('startBtn').addEventListener('click', function(){
   if ('ontouchstart' in window) jumpBtn.style.display = 'flex';
   started = true;
   gameStartT = performance.now();
-  player.y = groundHeight(player.x, player.z);
+  if (!posLoaded) player.y = groundHeight(player.x, player.z);
   renderHotbar();
   if (saveLoaded){
     var seenN = Object.keys(seenWords).length;
@@ -5950,7 +6018,6 @@ document.getElementById('startBtn').addEventListener('click', function(){
     }, 900);
   }
   newMission(true);
-  showHint('Hold the tree! 🌳👆');
   sfxFanfare();
 });
 loop(performance.now());
